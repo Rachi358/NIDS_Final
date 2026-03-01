@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Virtual Environment
+venv/
+env/
+
+# Logs
+logs/
+*.log
+*.json
+
+# Dataset
+dataset/
+
+# Model Files
+models/*.pkl
+
+# OS Files
+.DS_Store
+Thumbs.db
