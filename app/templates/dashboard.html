@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SENTINEL — Network Intrusion Detection System</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/vis-network@9.1.6/standalone/umd/vis-network.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0a0e1a;--bg2:#111827;--panel:rgba(17,24,39,.85);--panel-border:rgba(99,102,241,.15);--accent:#818cf8;--accent2:#06b6d4;--text:#e2e8f0;--text2:#94a3b8;--text3:#64748b;--danger:#ef4444;--warning:#fbbf24;--success:#22c55e;--sidebar-w:260px;--sidebar-collapsed:68px;}
+[data-theme="light"]{--bg:#f1f5f9;--bg2:#ffffff;--panel:rgba(255,255,255,.9);--panel-border:rgba(99,102,241,.2);--text:#1e293b;--text2:#475569;--text3:#94a3b8;}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;display:flex;transition:background .3s,color .3s;}
+::-webkit-scrollbar{width:5px;}::-webkit-scrollbar-thumb{background:#334155;border-radius:3px;}
+/* Sidebar */
+.sidebar{width:var(--sidebar-w);background:var(--bg2);border-right:1px solid var(--panel-border);display:flex;flex-direction:column;position:fixed;top:0;left:0;bottom:0;z-index:100;transition:width .3s;}
+.sidebar.collapsed{width:var(--sidebar-collapsed);}
+.sidebar-brand{padding:1.2rem;display:flex;align-items:center;gap:.75rem;border-bottom:1px solid var(--panel-border);}
+.sidebar-brand .logo{width:36px;height:36px;background:linear-gradient(135deg,var(--accent),var(--accent2));border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:1.1rem;flex-shrink:0;}
+.sidebar-brand span{font-weight:700;font-size:1.1rem;background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;white-space:nowrap;overflow:hidden;}
+.sidebar.collapsed .sidebar-brand span{display:none;}
+.sidebar-nav{flex:1;padding:.75rem .5rem;display:flex;flex-direction:column;gap:4px;}
+.nav-item{display:flex;align-items:center;gap:.75rem;padding:.7rem 1rem;border-radius:10px;cursor:pointer;color:var(--text2);font-size:.85rem;font-weight:500;transition:all .2s;white-space:nowrap;text-decoration:none;}
+.nav-item:hover,.nav-item.active{background:rgba(99,102,241,.12);color:var(--accent);}
+.nav-item .icon{font-size:1.15rem;flex-shrink:0;width:24px;text-align:center;}
+.sidebar.collapsed .nav-item span:not(.icon){display:none;}
+.sidebar-toggle{padding:1rem;border-top:1px solid var(--panel-border);text-align:center;cursor:pointer;color:var(--text3);font-size:1.1rem;transition:color .2s;}
+.sidebar-toggle:hover{color:var(--accent);}
+/* Main */
+.main{margin-left:var(--sidebar-w);flex:1;transition:margin-left .3s;}
+.sidebar.collapsed ~ .main{margin-left:var(--sidebar-collapsed);}
+/* Header */
+.header{background:var(--panel);backdrop-filter:blur(20px);border-bottom:1px solid var(--panel-border);padding:.85rem 1.5rem;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:50;}
+.header-left{display:flex;align-items:center;gap:1rem;}
+.header-left h2{font-size:1.15rem;font-weight:700;}
+.status-badge{display:flex;align-items:center;gap:.4rem;font-size:.78rem;padding:.3rem .8rem;border-radius:999px;font-weight:600;}
+.status-running{background:rgba(34,197,94,.15);color:var(--success);}
+.status-paused{background:rgba(251,191,36,.15);color:var(--warning);}
+.status-stopped{background:rgba(239,68,68,.15);color:var(--danger);}
+.status-dot{width:7px;height:7px;border-radius:50%;animation:pulse 2s infinite;}
+.status-running .status-dot{background:var(--success);box-shadow:0 0 8px var(--success);}
+.status-paused .status-dot{background:var(--warning);box-shadow:0 0 8px var(--warning);}
+.status-stopped .status-dot{background:var(--danger);box-shadow:0 0 8px var(--danger);}
+@keyframes pulse{0%,100%{opacity:1;}50%{opacity:.35;}}
+.header-actions{display:flex;align-items:center;gap:.5rem;}
+.hdr-btn{background:rgba(99,102,241,.1);border:1px solid var(--panel-border);color:var(--text2);padding:.45rem .85rem;border-radius:8px;cursor:pointer;font-size:.78rem;font-weight:500;display:flex;align-items:center;gap:.35rem;transition:all .2s;font-family:'Inter',sans-serif;}
+.hdr-btn:hover{background:rgba(99,102,241,.2);color:var(--accent);}
+.hdr-btn.active-btn{background:rgba(34,197,94,.15);color:var(--success);border-color:rgba(34,197,94,.3);}
+.hdr-btn.danger-btn:hover{background:rgba(239,68,68,.15);color:var(--danger);}
+.theme-toggle{background:none;border:1px solid var(--panel-border);color:var(--text2);width:36px;height:36px;border-radius:8px;cursor:pointer;font-size:1.1rem;display:flex;align-items:center;justify-content:center;transition:all .2s;}
+.theme-toggle:hover{color:var(--accent);border-color:var(--accent);}
+/* Container */
+.container{padding:1.25rem 1.5rem;max-width:1500px;}
+/* Stat Cards */
+.stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1rem;margin-bottom:1.25rem;}
+.stat-card{background:var(--panel);backdrop-filter:blur(12px);border:1px solid var(--panel-border);border-radius:14px;padding:1.25rem;transition:transform .2s,box-shadow .2s;}
+.stat-card:hover{transform:translateY(-2px);box-shadow:0 8px 25px rgba(99,102,241,.12);}
+.stat-card .label{font-size:.7rem;text-transform:uppercase;letter-spacing:1px;color:var(--text3);margin-bottom:.4rem;}
+.stat-card .value{font-family:'JetBrains Mono',monospace;font-size:1.8rem;font-weight:700;background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;}
+.stat-card .sub{font-size:.7rem;color:var(--text3);margin-top:.2rem;}
+/* Panel */
+.panel{background:var(--panel);backdrop-filter:blur(12px);border:1px solid var(--panel-border);border-radius:14px;padding:1.25rem;margin-bottom:1.25rem;transition:background .3s;}
+.panel-title{font-size:.95rem;font-weight:600;margin-bottom:1rem;display:flex;align-items:center;gap:.5rem;}
+.panel-title .icon{font-size:1rem;}
+/* Grid layouts */
+.grid-2{display:grid;grid-template-columns:2fr 1fr;gap:1.25rem;}
+.grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:1.25rem;}
+.grid-2-eq{display:grid;grid-template-columns:1fr 1fr;gap:1.25rem;}
+@media(max-width:1100px){.grid-2,.grid-3,.grid-2-eq{grid-template-columns:1fr;}}
+/* Filter bar */
+.filter-bar{display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:1rem;align-items:center;}
+.filter-bar select,.filter-bar input{background:var(--bg);border:1px solid var(--panel-border);color:var(--text);padding:.45rem .7rem;border-radius:8px;font-size:.78rem;font-family:'Inter',sans-serif;outline:none;transition:border-color .2s;}
+.filter-bar select:focus,.filter-bar input:focus{border-color:var(--accent);}
+.filter-bar input{width:160px;}
+/* Table */
+.alert-table{width:100%;border-collapse:collapse;}
+.alert-table th{text-align:left;font-size:.68rem;text-transform:uppercase;letter-spacing:1px;color:var(--text3);padding:.6rem .75rem;border-bottom:1px solid var(--panel-border);}
+.alert-table td{padding:.55rem .75rem;font-size:.8rem;border-bottom:1px solid rgba(255,255,255,.03);font-family:'JetBrains Mono',monospace;cursor:pointer;}
+.alert-table tr:hover td{background:rgba(99,102,241,.06);}
+.badge{display:inline-block;padding:.15rem .55rem;border-radius:999px;font-size:.65rem;font-weight:600;text-transform:uppercase;}
+.badge-high{background:rgba(239,68,68,.2);color:#f87171;}.badge-medium{background:rgba(251,191,36,.2);color:#fbbf24;}.badge-low{background:rgba(34,197,94,.2);color:#22c55e;}.badge-info{background:rgba(99,102,241,.2);color:#818cf8;}
+.conf-bar{width:70px;height:5px;background:rgba(255,255,255,.08);border-radius:3px;overflow:hidden;display:inline-block;vertical-align:middle;margin-right:.3rem;}
+.conf-fill{height:100%;border-radius:3px;background:linear-gradient(90deg,var(--accent2),var(--accent));}
+/* Chart */
+.chart-box{position:relative;height:250px;}
+/* Gauge */
+.gauge-wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1rem 0;}
+.gauge-svg{width:180px;height:110px;}
+.gauge-label{font-size:.85rem;font-weight:600;margin-top:.5rem;}
+.gauge-sublabel{font-size:.7rem;color:var(--text3);}
+/* Top attackers */
+.attacker-item{display:flex;align-items:center;gap:.75rem;padding:.45rem 0;border-bottom:1px solid rgba(255,255,255,.04);}
+.attacker-rank{font-family:'JetBrains Mono',monospace;font-size:.75rem;color:var(--text3);width:20px;}
+.attacker-ip{font-family:'JetBrains Mono',monospace;font-size:.8rem;color:var(--accent2);flex:1;}
+.attacker-bar-bg{width:80px;height:6px;background:rgba(255,255,255,.06);border-radius:3px;overflow:hidden;}
+.attacker-bar-fill{height:100%;background:linear-gradient(90deg,var(--danger),var(--warning));border-radius:3px;}
+.attacker-count{font-family:'JetBrains Mono',monospace;font-size:.75rem;color:var(--text2);width:30px;text-align:right;}
+/* Map */
+.map-container{height:300px;border-radius:10px;overflow:hidden;}
+/* Topology */
+.topology-container{height:300px;border-radius:10px;overflow:hidden;background:rgba(0,0,0,.2);}
+/* Logs */
+.log-container{max-height:260px;overflow-y:auto;font-family:'JetBrains Mono',monospace;font-size:.75rem;line-height:1.7;}
+.log-line{padding:.1rem 0;}.log-level-INFO{color:var(--accent2);}.log-level-WARNING{color:var(--warning);}.log-level-ERROR{color:var(--danger);}
+/* Modal */
+.modal-overlay{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.6);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;z-index:200;}
+.modal-overlay.show{display:flex;}
+.modal{background:var(--bg2);border:1px solid var(--panel-border);border-radius:16px;padding:1.5rem;max-width:520px;width:90%;max-height:80vh;overflow-y:auto;animation:modalIn .25s ease;}
+@keyframes modalIn{from{opacity:0;transform:scale(.95);}to{opacity:1;transform:scale(1);}}
+.modal-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;}
+.modal-header h3{font-size:1.1rem;font-weight:700;}
+.modal-close{background:none;border:none;color:var(--text3);font-size:1.3rem;cursor:pointer;padding:.25rem;}
+.modal-close:hover{color:var(--danger);}
+.modal-row{display:flex;justify-content:space-between;padding:.5rem 0;border-bottom:1px solid var(--panel-border);font-size:.85rem;}
+.modal-row .lbl{color:var(--text3);font-weight:500;}
+.modal-row .val{font-family:'JetBrains Mono',monospace;color:var(--text);}
+/* Notification toast */
+.toast{position:fixed;top:1rem;right:1rem;background:var(--bg2);border:1px solid var(--danger);border-radius:12px;padding:1rem 1.25rem;z-index:300;display:none;animation:slideIn .3s ease;max-width:350px;box-shadow:0 8px 30px rgba(239,68,68,.2);}
+.toast.show{display:block;}
+@keyframes slideIn{from{opacity:0;transform:translateX(100px);}to{opacity:1;transform:translateX(0);}}
+.toast-title{font-weight:700;font-size:.85rem;color:var(--danger);margin-bottom:.25rem;}
+.toast-msg{font-size:.78rem;color:var(--text2);}
+.footer{text-align:center;padding:1.25rem;font-size:.7rem;color:var(--text3);}
+</style>
+</head>
+<body>
+
+<!-- Sidebar -->
+<nav class="sidebar" id="sidebar">
+  <div class="sidebar-brand"><div class="logo">🛡️</div><span>SENTINEL NIDS</span></div>
+  <div class="sidebar-nav">
+    <a class="nav-item active" href="#section-dashboard"><span class="icon">📊</span><span>Dashboard</span></a>
+    <a class="nav-item" href="#section-alerts"><span class="icon">🚨</span><span>Alerts</span></a>
+    <a class="nav-item" href="#section-analytics"><span class="icon">📈</span><span>Analytics</span></a>
+    <a class="nav-item" href="#section-network"><span class="icon">🌐</span><span>Network Map</span></a>
+    <a class="nav-item" href="#section-topology"><span class="icon">🔗</span><span>Topology</span></a>
+    <a class="nav-item" href="#section-logs"><span class="icon">📋</span><span>Live Logs</span></a>
+  </div>
+  <div class="sidebar-toggle" id="sidebarToggle" title="Collapse sidebar">◀</div>
+</nav>
+
+<!-- Main Content -->
+<div class="main">
+  <!-- Header -->
+  <div class="header">
+    <div class="header-left">
+      <h2>Dashboard</h2>
+      <div class="status-badge status-running" id="statusBadge"><div class="status-dot"></div><span id="statusText">Running</span></div>
+    </div>
+    <div class="header-actions">
+      <button class="hdr-btn active-btn" id="btnStart" onclick="controlIDS('start')">▶ Start</button>
+      <button class="hdr-btn" id="btnPause" onclick="controlIDS('pause')">⏸ Pause</button>
+      <button class="hdr-btn" id="btnStop" onclick="controlIDS('stop')">⏹ Stop</button>
+      <button class="hdr-btn danger-btn" onclick="controlIDS('clear')">🗑 Clear</button>
+      <button class="hdr-btn" onclick="exportCSV()" title="Export CSV">📥 Export</button>
+      <button class="theme-toggle" id="themeToggle" onclick="toggleTheme()" title="Toggle theme">🌙</button>
+    </div>
+  </div>
+
+  <div class="container">
+    <!-- Stats -->
+    <div id="section-dashboard" class="stats-grid">
+      <div class="stat-card"><div class="label">Total Alerts</div><div class="value" id="totalAlerts">0</div><div class="sub">stored in SQLite</div></div>
+      <div class="stat-card"><div class="label">Flows Seen</div><div class="value" id="totalFlows">0</div><div class="sub">total processed</div></div>
+      <div class="stat-card"><div class="label">Storage Saved</div><div class="value" id="storageSaving" style="color:var(--success)">0%</div><div class="sub">flows not stored</div></div>
+      <div class="stat-card"><div class="label">Active Flows</div><div class="value" id="activeFlows">0</div><div class="sub">being tracked</div></div>
+      <div class="stat-card"><div class="label">Uptime</div><div class="value" id="uptime">0s</div><div class="sub">monitoring duration</div></div>
+      <div class="stat-card"><div class="label">Top Attack</div><div class="value" id="topAttack" style="font-size:1.1rem">—</div><div class="sub">most frequent</div></div>
+      <div class="stat-card"><div class="label">Threat Level</div><div class="value" id="threatLevelText" style="font-size:1.1rem">Safe</div><div class="sub">current assessment</div></div>
+    </div>
+
+    <!-- Row: Alerts + Gauge + Attackers -->
+    <div id="section-alerts">
+      <div class="panel">
+        <div class="panel-title"><span class="icon">🚨</span>Intrusion Feed
+          <span style="margin-left:auto;font-size:.7rem;color:var(--text3)" id="alertCountLabel">0 alerts</span>
+        </div>
+        <div class="filter-bar">
+          <select id="filterSeverity"><option value="">All Severity</option><option value="CRITICAL">🔴 Critical</option><option value="ANOMALY">🟡 Anomaly</option><option value="SUSPICIOUS">🔵 Suspicious</option></select>
+          <select id="filterType"><option value="">All Types</option></select>
+          <input type="text" id="filterIP" placeholder="🔍 Search IP...">
+          <input type="date" id="filterDateFrom" title="From date">
+          <input type="date" id="filterDateTo" title="To date">
+        </div>
+        <div style="overflow-x:auto;max-height:350px;overflow-y:auto;">
+          <table class="alert-table"><thead><tr><th>Time</th><th>Severity</th><th>Attack</th><th>Source IP</th><th>Dest</th><th>Protocol</th><th>Confidence</th></tr></thead>
+          <tbody id="alertBody"><tr><td colspan="7" style="text-align:center;color:var(--text3);padding:2rem">Waiting for alerts…</td></tr></tbody></table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Row: Timeline + Doughnut + Gauge -->
+    <div id="section-analytics" class="grid-3">
+      <div class="panel"><div class="panel-title"><span class="icon">📈</span>Alert Timeline</div><div class="chart-box"><canvas id="timelineChart"></canvas></div></div>
+      <div class="panel"><div class="panel-title"><span class="icon">📊</span>Attack Distribution</div><div class="chart-box"><canvas id="attackChart"></canvas></div></div>
+      <div class="panel">
+        <div class="panel-title"><span class="icon">🎯</span>Threat Gauge</div>
+        <div class="gauge-wrap">
+          <svg class="gauge-svg" viewBox="0 0 200 120">
+            <path d="M20 100 A80 80 0 0 1 180 100" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="14" stroke-linecap="round"/>
+            <path id="gaugeArc" d="M20 100 A80 80 0 0 1 180 100" fill="none" stroke="url(#gaugeGrad)" stroke-width="14" stroke-linecap="round" stroke-dasharray="0 251"/>
+            <defs><linearGradient id="gaugeGrad" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#22c55e"/><stop offset="50%" stop-color="#fbbf24"/><stop offset="100%" stop-color="#ef4444"/></linearGradient></defs>
+            <text id="gaugeValue" x="100" y="90" text-anchor="middle" fill="var(--text)" font-family="JetBrains Mono" font-size="22" font-weight="700">0%</text>
+          </svg>
+          <div class="gauge-label" id="gaugeLabel">Safe</div>
+          <div class="gauge-sublabel">Based on alert rate & severity</div>
+        </div>
+        <!-- Top Attackers -->
+        <div class="panel-title" style="margin-top:.5rem"><span class="icon">👤</span>Top Attackers</div>
+        <div id="topAttackersList" style="max-height:150px;overflow-y:auto;"><div style="color:var(--text3);font-size:.78rem;text-align:center;padding:.75rem">No data</div></div>
+      </div>
+    </div>
+
+    <!-- Row: Geo Map + Topology -->
+    <div class="grid-2-eq">
+      <div class="panel" id="section-network"><div class="panel-title"><span class="icon">🌍</span>Geo-IP Attack Map</div><div class="map-container" id="geoMap"></div></div>
+      <div class="panel" id="section-topology"><div class="panel-title"><span class="icon">🔗</span>Network Topology</div><div class="topology-container" id="topoGraph"></div></div>
+    </div>
+
+    <!-- Storage Efficiency Panel -->
+    <div class="panel" id="section-storage">
+      <div class="panel-title"><span class="icon">💾</span>Selective Storage — Efficiency Report
+        <span style="margin-left:auto;font-size:.7rem;color:var(--text3)">Only suspicious/anomaly/critical are persisted to SQLite</span>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.75rem;margin-bottom:1rem">
+        <div class="stat-card" style="padding:.85rem">
+          <div class="label">Flows Seen</div><div class="value" id="stFlowsSeen" style="font-size:1.3rem">0</div>
+        </div>
+        <div class="stat-card" style="padding:.85rem">
+          <div class="label">Alerts Stored</div><div class="value" id="stStored" style="font-size:1.3rem;color:var(--danger)">0</div>
+        </div>
+        <div class="stat-card" style="padding:.85rem">
+          <div class="label">Flows Skipped</div><div class="value" id="stSkipped" style="font-size:1.3rem;color:var(--success)">0</div>
+        </div>
+        <div class="stat-card" style="padding:.85rem">
+          <div class="label">DB Size</div><div class="value" id="stDbSize" style="font-size:1.3rem">0 KB</div>
+        </div>
+        <div class="stat-card" style="padding:.85rem">
+          <div class="label">Storage Saved</div><div class="value" id="stSaving" style="font-size:1.3rem;color:var(--success)">0%</div>
+        </div>
+      </div>
+      <div style="background:var(--bg);border-radius:8px;overflow:hidden;height:12px;">
+        <div id="storageSavingBar" style="height:100%;background:linear-gradient(90deg,var(--success),#16a34a);width:0%;transition:width .5s;"></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-size:.7rem;color:var(--text3);margin-top:.4rem">
+        <span>0% saved</span><span id="storageSavingBarLabel">0%</span><span>100% saved</span>
+      </div>
+    </div>
+
+    <!-- Database Intelligence Panel -->
+    <div class="panel" id="section-intelligence">
+      <div class="panel-title"><span class="icon">🧠</span>Database Intelligence
+        <span style="margin-left:auto;font-size:.7rem;color:var(--text3)">Auto-updated by SQLite triggers on every alert insert</span>
+      </div>
+
+      <!-- 4-tab sub-navigation -->
+      <div style="display:flex;gap:.5rem;margin-bottom:1rem;flex-wrap:wrap;">
+        <button class="hdr-btn active-btn" id="intTab1" onclick="switchIntTab(1)">🎯 Threat Scores</button>
+        <button class="hdr-btn" id="intTab2" onclick="switchIntTab(2)">👤 Attacker Profiles</button>
+        <button class="hdr-btn" id="intTab3" onclick="switchIntTab(3)">⚡ Sessions</button>
+        <button class="hdr-btn" id="intTab4" onclick="switchIntTab(4)">🕐 Timeline</button>
+      </div>
+
+      <!-- Tab 1: Threat Scores -->
+      <div id="intPanel1">
+        <div id="threatScoresList" style="display:flex;flex-direction:column;gap:.5rem;max-height:300px;overflow-y:auto;">
+          <div style="color:var(--text3);text-align:center;padding:2rem;font-size:.8rem">Waiting for attack data…</div>
+        </div>
+      </div>
+
+      <!-- Tab 2: Attacker Profiles -->
+      <div id="intPanel2" style="display:none">
+        <div style="overflow-x:auto">
+          <table class="alert-table">
+            <thead><tr><th>IP</th><th>Total</th><th>Critical</th><th>Anomaly</th><th>Suspicious</th><th>Avg Conf</th><th>Attack Types</th><th>First Seen</th><th>Last Seen</th></tr></thead>
+            <tbody id="profilesTableBody"><tr><td colspan="9" style="text-align:center;color:var(--text3);padding:1.5rem">No profiles yet…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tab 3: Threat Sessions -->
+      <div id="intPanel3" style="display:none">
+        <div style="overflow-x:auto">
+          <table class="alert-table">
+            <thead><tr><th>Source IP</th><th>Window</th><th>Alerts</th><th>Max Severity</th><th>Attacks</th><th>Targets</th><th>Last Activity</th></tr></thead>
+            <tbody id="sessionsTableBody"><tr><td colspan="7" style="text-align:center;color:var(--text3);padding:1.5rem">No sessions yet…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tab 4: Timeline Events -->
+      <div id="intPanel4" style="display:none">
+        <div style="overflow-x:auto">
+          <table class="alert-table">
+            <thead><tr><th>Minute</th><th>Total</th><th>🔴 Critical</th><th>🟡 Anomaly</th><th>🔵 Suspicious</th></tr></thead>
+            <tbody id="timelineTableBody"><tr><td colspan="5" style="text-align:center;color:var(--text3);padding:1.5rem">No events yet…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Logs -->
+    <div class="panel" id="section-logs">
+      <div class="panel-title"><span class="icon">📋</span>Live Logs</div>
+      <div class="log-container" id="logContainer"><div class="log-line" style="color:var(--text3)">Waiting for logs…</div></div>
+    </div>
+
+  </div>
+  <div class="footer">SENTINEL NIDS v2.0 · Real-Time Network Intrusion Detection · Dashboard refreshes every 4s</div>
+</div>
+
+<!-- Alert Detail Modal -->
+<div class="modal-overlay" id="modalOverlay" onclick="if(event.target===this)closeModal()">
+  <div class="modal">
+    <div class="modal-header"><h3>🔍 Alert Details</h3><button class="modal-close" onclick="closeModal()">✕</button></div>
+    <div id="modalBody"></div>
+  </div>
+</div>
+
+<!-- Toast Notification -->
+<div class="toast" id="toast"><div class="toast-title" id="toastTitle">⚠️ Threat Detected</div><div class="toast-msg" id="toastMsg"></div></div>
+
+<script>
+/* ── State ── */
+let allAlerts=[],lastAlertCount=0,notifPermission=false,geoMap=null,geoMarkers=[],topoNetwork=null,topoData={nodes:new vis.DataSet(),edges:new vis.DataSet()},seenIPs=new Set(),audioCtx=null;
+
+/* ── Sidebar Toggle ── */
+document.getElementById('sidebarToggle').addEventListener('click',()=>{
+  const sb=document.getElementById('sidebar');sb.classList.toggle('collapsed');
+  document.querySelector('.main').style.marginLeft=sb.classList.contains('collapsed')?'var(--sidebar-collapsed)':'var(--sidebar-w)';
+  document.getElementById('sidebarToggle').textContent=sb.classList.contains('collapsed')?'▶':'◀';
+});
+document.querySelectorAll('.nav-item').forEach(item=>{
+  item.addEventListener('click',function(){document.querySelectorAll('.nav-item').forEach(i=>i.classList.remove('active'));this.classList.add('active');});
+});
+
+/* ── Theme Toggle ── */
+function toggleTheme(){
+  const html=document.documentElement;const isDark=html.getAttribute('data-theme')==='dark';
+  html.setAttribute('data-theme',isDark?'light':'dark');
+  document.getElementById('themeToggle').textContent=isDark?'☀️':'🌙';
+  localStorage.setItem('nids-theme',isDark?'light':'dark');
+}
+(function(){const t=localStorage.getItem('nids-theme');if(t){document.documentElement.setAttribute('data-theme',t);document.getElementById('themeToggle').textContent=t==='dark'?'🌙':'☀️';}})();
+
+/* ── Charts ── */
+const chartFont={family:'Inter',size:11};const chartColor='#94a3b8';
+const attackChart=new Chart(document.getElementById('attackChart').getContext('2d'),{type:'doughnut',data:{labels:[],datasets:[{data:[],backgroundColor:['#ef4444','#f59e0b','#06b6d4','#8b5cf6','#22c55e','#ec4899','#f97316','#14b8a6','#6366f1','#a855f7'],borderWidth:0}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{color:chartColor,font:chartFont}}}}});
+const timelineChart=new Chart(document.getElementById('timelineChart').getContext('2d'),{type:'line',data:{labels:[],datasets:[{label:'Alerts',data:[],borderColor:'#818cf8',backgroundColor:'rgba(129,140,248,.15)',fill:true,tension:.4,pointRadius:2,pointBackgroundColor:'#818cf8',borderWidth:2}]},options:{responsive:true,maintainAspectRatio:false,scales:{x:{ticks:{color:chartColor,font:chartFont,maxRotation:45},grid:{color:'rgba(255,255,255,.04)'}},y:{beginAtZero:true,ticks:{color:chartColor,font:chartFont,stepSize:1},grid:{color:'rgba(255,255,255,.04)'}}},plugins:{legend:{display:false}}}});
+
+/* ── Badge / Severity Helpers ── */
+function getBadgeClass(a){a=(a||'').toLowerCase();if(a.includes('ddos')||a.includes('flood')||a.includes('dos'))return'badge-high';if(a.includes('scan')||a.includes('patator'))return'badge-medium';if(a.includes('benign'))return'badge-low';return'badge-info';}
+function getSeverity(a){a=(a||'').toLowerCase();if(a.includes('ddos')||a.includes('flood')||a.includes('dos'))return'high';if(a.includes('scan')||a.includes('patator'))return'medium';return'low';}
+function fmtUptime(s){const h=Math.floor(s/3600),m=Math.floor((s%3600)/60),sec=s%60;if(h>0)return h+'h '+m+'m';if(m>0)return m+'m '+sec+'s';return sec+'s';}
+
+/* ── Controls ── */
+async function controlIDS(action){
+  try{
+    const r=await fetch('/api/control',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action})});
+    const d=await r.json();
+    updateStatus(d.status);
+    // Highlight the matching button
+    ['start','pause','stop'].forEach(a=>{
+      const btn=document.getElementById('btn'+a.charAt(0).toUpperCase()+a.slice(1));
+      if(btn) btn.classList.toggle('active-btn', a===action);
+    });
+  }catch(e){console.error('Control error:',e);}
+}
+function updateStatus(status){
+  const badge=document.getElementById('statusBadge');const text=document.getElementById('statusText');
+  badge.className='status-badge status-'+status;text.textContent=status.charAt(0).toUpperCase()+status.slice(1);
+}
+
+/* ── CSV Export ── */
+function exportCSV(){window.location.href='/api/alerts/export';}
+
+/* ── Alert Detail Modal ── */
+function openModal(alert){
+  const fields=[['Timestamp','timestamp'],['Attack Type','attack_type'],['Category','threat_category'],['Source IP','source_ip'],['Destination IP','destination_ip'],['Destination Port','destination_port'],['Protocol','protocol'],['Confidence','confidence']];
+  let html='';fields.forEach(([lbl,key])=>{let v=alert[key]||'—';if(key==='confidence')v=Math.round((v||0)*100)+'%';html+=`<div class="modal-row"><span class="lbl">${lbl}</span><span class="val">${v}</span></div>`;});
+  document.getElementById('modalBody').innerHTML=html;document.getElementById('modalOverlay').classList.add('show');
+}
+function closeModal(){document.getElementById('modalOverlay').classList.remove('show');}
+
+/* ── Notifications ── */
+function requestNotifPermission(){if('Notification' in window&&Notification.permission==='default')Notification.requestPermission().then(p=>{notifPermission=p==='granted';});}
+requestNotifPermission();
+function playAlertSound(){
+  try{if(!audioCtx)audioCtx=new(window.AudioContext||window.webkitAudioContext)();const o=audioCtx.createOscillator();const g=audioCtx.createGain();o.connect(g);g.connect(audioCtx.destination);o.type='sine';o.frequency.setValueAtTime(880,audioCtx.currentTime);g.gain.setValueAtTime(0.15,audioCtx.currentTime);g.gain.exponentialRampToValueAtTime(0.01,audioCtx.currentTime+0.4);o.start(audioCtx.currentTime);o.stop(audioCtx.currentTime+0.4);}catch(e){}
+}
+function showToast(title,msg){
+  const t=document.getElementById('toast');document.getElementById('toastTitle').textContent=title;document.getElementById('toastMsg').textContent=msg;
+  t.classList.add('show');setTimeout(()=>t.classList.remove('show'),4000);
+}
+function notifyHighThreat(alert){
+  playAlertSound();showToast('⚠️ '+alert.attack_type+' Detected','From '+alert.source_ip+' → '+alert.destination_ip+':'+alert.destination_port);
+  if(notifPermission||Notification.permission==='granted'){try{new Notification('SENTINEL: Threat Detected',{body:alert.attack_type+' from '+alert.source_ip,icon:'🛡️'});}catch(e){}}
+}
+
+/* ── Gauge ── */
+function updateGauge(alerts){
+  const recent=alerts.filter(a=>{try{const t=new Date(a.timestamp);return(Date.now()-t.getTime())<300000;}catch(e){return false;}});
+  let score=Math.min(recent.length*8,100);
+  recent.forEach(a=>{if(getSeverity(a.attack_type)==='high')score=Math.min(score+10,100);});
+  const arc=document.getElementById('gaugeArc');const maxDash=251;arc.setAttribute('stroke-dasharray',`${score/100*maxDash} ${maxDash}`);
+  document.getElementById('gaugeValue').textContent=score+'%';
+  let label='Safe',color='var(--success)';if(score>60){label='Critical';color='var(--danger)';}else if(score>30){label='Warning';color='var(--warning)';}
+  document.getElementById('gaugeLabel').textContent=label;document.getElementById('gaugeLabel').style.color=color;
+  document.getElementById('threatLevelText').textContent=label;
+}
+
+/* ── Geo Map ── */
+function initGeoMap(){
+  geoMap=L.map('geoMap',{attributionControl:false}).setView([20,0],2);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:18}).addTo(geoMap);
+}
+async function updateGeoMap(alerts){
+  if(!geoMap)return;const newIPs=[];
+  const isPrivate=ip=>!ip||ip.startsWith('192.168')||ip.startsWith('10.')||ip.startsWith('127.')||ip.startsWith('172.');
+  alerts.forEach(a=>{
+    [a.source_ip,a.destination_ip].forEach(ip=>{
+      if(ip&&!seenIPs.has(ip)&&!isPrivate(ip)){seenIPs.add(ip);newIPs.push({ip,type:ip===a.source_ip?'src':'dst',attack:a.attack_type});}
+    });
+  });
+  for(const item of newIPs.slice(0,5)){
+    try{const r=await fetch(`http://ip-api.com/json/${item.ip}?fields=status,lat,lon,country,city`);const d=await r.json();
+      if(d.status==='success'&&d.lat&&d.lon){
+        const color=item.type==='src'?'#ef4444':'#f59e0b';
+        const m=L.circleMarker([d.lat,d.lon],{radius:7,color:color,fillColor:color,fillOpacity:.7}).addTo(geoMap);
+        m.bindPopup(`<b>${item.ip}</b><br>${d.city||''}, ${d.country||''}<br><small>${item.type==='src'?'⚠️ Attacker':'🎯 Target'} · ${item.attack||'Unknown'}</small>`);geoMarkers.push(m);}
+    }catch(e){}
+  }
+}
+
+/* ── Network Topology ── */
+function initTopology(){
+  const container=document.getElementById('topoGraph');
+  const options={nodes:{shape:'dot',font:{color:'#e2e8f0',size:11,face:'Inter'},borderWidth:2},edges:{arrows:'to',color:{color:'rgba(99,102,241,.4)'},width:1.5,smooth:{type:'curvedCW',roundness:.2}},physics:{solver:'forceAtlas2Based',forceAtlas2Based:{gravitationalConstant:-40,springLength:120}},interaction:{hover:true}};
+  topoNetwork=new vis.Network(container,topoData,options);
+}
+function updateTopology(alerts){
+  alerts.forEach(a=>{
+    const src=a.source_ip,dst=a.destination_ip;if(!src||!dst)return;
+    const isHigh=getSeverity(a.attack_type)==='high';
+    if(!topoData.nodes.get(src))topoData.nodes.add({id:src,label:src,color:{background:isHigh?'#ef4444':'#f59e0b',border:isHigh?'#dc2626':'#d97706'},size:12});
+    if(!topoData.nodes.get(dst))topoData.nodes.add({id:dst,label:dst,color:{background:'#06b6d4',border:'#0891b2'},size:10});
+    const edgeId=src+'->'+dst;if(!topoData.edges.get(edgeId))topoData.edges.add({id:edgeId,from:src,to:dst,color:{color:isHigh?'rgba(239,68,68,.6)':'rgba(99,102,241,.4)'},width:isHigh?2.5:1.5});
+  });
+}
+
+/* ── Severity Badge ── */
+function sevBadge(sev){
+  const s=(sev||'').toUpperCase();
+  const map={CRITICAL:'background:rgba(239,68,68,.18);color:#ef4444;border:1px solid rgba(239,68,68,.3)',ANOMALY:'background:rgba(251,191,36,.18);color:#fbbf24;border:1px solid rgba(251,191,36,.3)',SUSPICIOUS:'background:rgba(99,102,241,.18);color:#818cf8;border:1px solid rgba(99,102,241,.3)',NORMAL:'background:rgba(100,116,139,.1);color:#64748b;border:1px solid rgba(100,116,139,.2)'};
+  return `<span style="${map[s]||map.NORMAL};padding:.15rem .5rem;border-radius:5px;font-size:.68rem;font-weight:700;letter-spacing:.5px;font-family:'JetBrains Mono',monospace">${s||'—'}</span>`;
+}
+
+/* ── Filtering ── */
+function getFilteredAlerts(){
+  let filtered=[...allAlerts];const sev=document.getElementById('filterSeverity').value;
+  const type=document.getElementById('filterType').value;const ip=document.getElementById('filterIP').value.trim().toLowerCase();
+  const dateFrom=document.getElementById('filterDateFrom').value;const dateTo=document.getElementById('filterDateTo').value;
+  if(sev)filtered=filtered.filter(a=>(a.severity||'').toUpperCase()===sev.toUpperCase());
+  if(type)filtered=filtered.filter(a=>(a.attack_type||'')=== type);
+  if(ip)filtered=filtered.filter(a=>(a.source_ip||'').toLowerCase().includes(ip)||(a.destination_ip||'').toLowerCase().includes(ip));
+  if(dateFrom)filtered=filtered.filter(a=>(a.timestamp||'')>=dateFrom);
+  if(dateTo)filtered=filtered.filter(a=>(a.timestamp||'').slice(0,10)<=dateTo);
+  return filtered;
+}
+['filterSeverity','filterType','filterIP','filterDateFrom','filterDateTo'].forEach(id=>{document.getElementById(id).addEventListener('input',()=>renderAlertTable(getFilteredAlerts()));});
+
+/* ── Render Alert Table ── */
+function renderAlertTable(alerts){
+  const tbody=document.getElementById('alertBody');
+  document.getElementById('alertCountLabel').textContent=alerts.length+' alerts';
+  if(!alerts.length){tbody.innerHTML='<tr><td colspan="7" style="text-align:center;color:var(--text3);padding:2rem">No alerts match filters</td></tr>';return;}
+  tbody.innerHTML=alerts.slice().reverse().map(a=>{const conf=Math.round((a.confidence||0)*100);
+    return`<tr onclick='openModal(${JSON.stringify(a).replace(/'/g,"\\'")})'><td style="color:var(--text2)">${a.timestamp||''}</td><td>${sevBadge(a.severity)}</td><td><span class="badge ${getBadgeClass(a.attack_type)}">${a.attack_type||'Unknown'}</span></td><td style="color:var(--accent2)">${a.source_ip||''}</td><td>${a.destination_ip||''}:${a.destination_port||''}</td><td>${a.protocol||'TCP'}</td><td><span class="conf-bar"><span class="conf-fill" style="width:${conf}%"></span></span><span style="color:var(--text2);font-size:.7rem">${conf}%</span></td></tr>`;
+  }).join('');
+}
+
+/* ── Update Attack Type Filter ── */
+function updateTypeFilter(summary){
+  const sel=document.getElementById('filterType');const cur=sel.value;
+  const opts=['<option value="">All Types</option>'];
+  Object.keys(summary).sort().forEach(t=>{opts.push(`<option value="${t}"${t===cur?' selected':''}>${t}</option>`);});
+  sel.innerHTML=opts.join('');
+}
+
+/* ── Top Attackers ── */
+function renderTopAttackers(data){
+  const el=document.getElementById('topAttackersList');
+  if(!data.length){el.innerHTML='<div style="color:var(--text3);font-size:.78rem;text-align:center;padding:.75rem">No data</div>';return;}
+  const max=data[0].count||1;
+  el.innerHTML=data.map((d,i)=>`<div class="attacker-item"><span class="attacker-rank">#${i+1}</span><span class="attacker-ip">${d.ip}</span><div class="attacker-bar-bg"><div class="attacker-bar-fill" style="width:${(d.count/max*100)}%"></div></div><span class="attacker-count">${d.count}</span></div>`).join('');
+}
+
+/* ── Storage Panel ── */
+function updateStoragePanel(s){
+  if(!s)return;
+  const set=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=v;};
+  set('stFlowsSeen',  (s.total_flows_seen||0).toLocaleString());
+  set('stStored',     (s.alerts_stored||0).toLocaleString());
+  set('stSkipped',    (s.flows_skipped||0).toLocaleString());
+  set('stDbSize',     (s.db_size_kb||0)+' KB');
+  const pct=s.storage_saving_pct||0;
+  set('stSaving', pct+'%');
+  set('storageSaving', pct+'%');
+  set('storageSavingBarLabel', pct+'%');
+  set('totalFlows', (s.total_flows_seen||0).toLocaleString());
+  const bar=document.getElementById('storageSavingBar');
+  if(bar)bar.style.width=Math.min(pct,100)+'%';
+}
+
+/* ── Main Refresh ── */
+async function refresh(){
+  try{
+    const[stats,timeline,attackers]=await Promise.all([fetch('/api/stats').then(r=>r.json()),fetch('/api/timeline').then(r=>r.json()),fetch('/api/top-attackers').then(r=>r.json())]);
+    document.getElementById('totalAlerts').textContent=stats.total_alerts||0;
+    document.getElementById('activeFlows').textContent=stats.active_flows||0;
+    document.getElementById('uptime').textContent=fmtUptime(stats.uptime_seconds||0);
+    updateStatus(stats.monitoring_status||'running');
+    updateStoragePanel(stats.storage);
+    const summary=stats.attack_summary||{};const entries=Object.entries(summary).sort((a,b)=>b[1]-a[1]);
+    document.getElementById('topAttack').textContent=entries.length?entries[0][0]:'—';
+    attackChart.data.labels=entries.map(e=>e[0]);attackChart.data.datasets[0].data=entries.map(e=>e[1]);attackChart.update();
+    updateTypeFilter(summary);
+    timelineChart.data.labels=timeline.map(t=>t.time);timelineChart.data.datasets[0].data=timeline.map(t=>t.count);timelineChart.update();
+    allAlerts=stats.recent_alerts||[];renderAlertTable(getFilteredAlerts());
+    updateGauge(allAlerts);renderTopAttackers(attackers);
+    // Check new high-severity alerts
+    if(allAlerts.length>lastAlertCount){const newOnes=allAlerts.slice(lastAlertCount);newOnes.forEach(a=>{if((a.severity||'').toUpperCase()==='CRITICAL')notifyHighThreat(a);});lastAlertCount=allAlerts.length;}
+    updateTopology(allAlerts);updateGeoMap(allAlerts);
+    // Logs
+    const logs=await fetch('/api/logs').then(r=>r.json());const logEl=document.getElementById('logContainer');
+    if(logs.length>0){logEl.innerHTML=logs.map(l=>`<div class="log-line"><span class="log-level-${l.level}">[${l.level}]</span> <span style="color:var(--text3)">${l.module}:</span> ${l.message}</div>`).join('');logEl.scrollTop=logEl.scrollHeight;}
+  }catch(e){console.error('Refresh error:',e);}
+}
+
+/* ── Intelligence Panel ── */
+let activeIntTab = 1;
+function switchIntTab(n){
+  activeIntTab=n;
+  [1,2,3,4].forEach(i=>{
+    document.getElementById('intPanel'+i).style.display=(i===n)?'block':'none';
+    const btn=document.getElementById('intTab'+i);
+    if(btn){btn.classList.toggle('active-btn',i===n);}
+  });
+}
+
+function riskPill(risk){
+  const map={CRITICAL:'background:rgba(239,68,68,.18);color:#ef4444;border:1px solid rgba(239,68,68,.35)',HIGH:'background:rgba(249,115,22,.18);color:#f97316;border:1px solid rgba(249,115,22,.35)',MEDIUM:'background:rgba(251,191,36,.18);color:#fbbf24;border:1px solid rgba(251,191,36,.35)',LOW:'background:rgba(34,197,94,.18);color:#22c55e;border:1px solid rgba(34,197,94,.35)'};
+  const s=map[risk]||map.LOW;
+  return `<span style="${s};padding:.15rem .55rem;border-radius:5px;font-size:.68rem;font-weight:700;font-family:'JetBrains Mono',monospace">${risk||'LOW'}</span>`;
+}
+
+async function updateIntelligence(){
+  try{
+    const data=await fetch('/api/intelligence').then(r=>r.json());
+
+    // ── Tab 1: Threat Scores
+    const scoreEl=document.getElementById('threatScoresList');
+    if(data.scores&&data.scores.length){
+      const maxScore=Math.max(...data.scores.map(s=>s.score||0),1);
+      scoreEl.innerHTML=data.scores.map(s=>{
+        const pct=Math.min(Math.round((s.score/maxScore)*100),100);
+        const score=Math.round(s.score*10)/10;
+        return `<div style="background:var(--bg);border:1px solid var(--panel-border);border-radius:10px;padding:.75rem 1rem;">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.4rem;">
+            <span style="color:var(--accent2);font-family:'JetBrains Mono',monospace;font-size:.85rem">${s.source_ip}</span>
+            <div style="display:flex;gap:.5rem;align-items:center">
+              ${riskPill(s.risk_level)}
+              <span style="color:var(--text2);font-size:.78rem">Score: <b>${score}</b></span>
+              <span style="color:var(--text3);font-size:.7rem">Peak: ${Math.round((s.peak_score||0)*10)/10}</span>
+            </div>
+          </div>
+          <div style="background:rgba(255,255,255,.06);border-radius:4px;height:6px;overflow:hidden;">
+            <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,var(--accent),var(--danger));transition:width .4s;"></div>
+          </div>
+          <div style="font-size:.68rem;color:var(--text3);margin-top:.3rem">${(s.attack_types||'').replace(/^,/,'').split(',').filter(Boolean).join(' · ')||'—'} · ${s.total_alerts||0} alerts · last: ${(s.last_seen||'').slice(11,19)||'N/A'}</div>
+        </div>`;
+      }).join('');
+    } else {
+      scoreEl.innerHTML='<div style="color:var(--text3);text-align:center;padding:2rem;font-size:.8rem">No threat scores yet — run simulate_attacks.py</div>';
+    }
+
+    // ── Tab 2: Attacker Profiles
+    const tbody2=document.getElementById('profilesTableBody');
+    if(data.profiles&&data.profiles.length){
+      tbody2.innerHTML=data.profiles.map(p=>`<tr>
+        <td style="color:var(--accent2);font-family:'JetBrains Mono',monospace">${p.source_ip}</td>
+        <td>${p.total_alerts}</td>
+        <td style="color:var(--danger)">${p.critical_count||0}</td>
+        <td style="color:var(--warning)">${p.anomaly_count||0}</td>
+        <td style="color:var(--accent)">${p.suspicious_count||0}</td>
+        <td>${Math.round((p.avg_confidence||0)*100)}%</td>
+        <td style="font-size:.72rem;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${(p.attack_types||'').replace(/^,/,'')}</td>
+        <td style="color:var(--text3);font-size:.72rem">${(p.first_seen||'').slice(11,19)}</td>
+        <td style="color:var(--text3);font-size:.72rem">${(p.last_seen||'').slice(11,19)}</td>
+      </tr>`).join('');
+    } else {
+      tbody2.innerHTML='<tr><td colspan="9" style="text-align:center;color:var(--text3);padding:1.5rem">No profiles yet…</td></tr>';
+    }
+
+    // ── Tab 3: Threat Sessions
+    const tbody3=document.getElementById('sessionsTableBody');
+    if(data.sessions&&data.sessions.length){
+      tbody3.innerHTML=data.sessions.slice(0,20).map(s=>`<tr>
+        <td style="color:var(--accent2);font-family:'JetBrains Mono',monospace">${s.source_ip}</td>
+        <td style="color:var(--text3);font-size:.75rem">${s.session_window}</td>
+        <td><b>${s.alert_count}</b></td>
+        <td>${riskPill(s.max_severity)}</td>
+        <td style="font-size:.72rem">${(s.attack_types||'').replace(/^,/,'').split(',').filter(Boolean).slice(0,3).join(', ')}</td>
+        <td style="font-size:.72rem;max-width:120px;overflow:hidden;text-overflow:ellipsis">${(s.targets_hit||'').replace(/^,/,'').split(',').filter(Boolean).slice(0,2).join(', ')}</td>
+        <td style="color:var(--text3);font-size:.72rem">${(s.last_activity||'').slice(11,19)}</td>
+      </tr>`).join('');
+    } else {
+      tbody3.innerHTML='<tr><td colspan="7" style="text-align:center;color:var(--text3);padding:1.5rem">No sessions yet…</td></tr>';
+    }
+
+    // ── Tab 4: Timeline Events
+    const tbody4=document.getElementById('timelineTableBody');
+    if(data.timeline&&data.timeline.length){
+      tbody4.innerHTML=[...data.timeline].reverse().slice(0,30).map(t=>`<tr>
+        <td style="font-family:'JetBrains Mono',monospace;color:var(--text2)">${t.minute_bucket}</td>
+        <td><b>${t.total_count}</b></td>
+        <td style="color:var(--danger)">${t.critical_count||0}</td>
+        <td style="color:var(--warning)">${t.anomaly_count||0}</td>
+        <td style="color:var(--accent)">${t.suspicious_count||0}</td>
+      </tr>`).join('');
+    } else {
+      tbody4.innerHTML='<tr><td colspan="5" style="text-align:center;color:var(--text3);padding:1.5rem">No timeline events yet…</td></tr>';
+    }
+  }catch(e){console.error('Intelligence fetch error:',e);}
+}
+
+/* ── Init ── */
+initGeoMap();initTopology();refresh();setInterval(refresh,4000);
+updateIntelligence();setInterval(updateIntelligence,8000);
+</script>
+</body>
+</html>

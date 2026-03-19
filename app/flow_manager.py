@@ -1,7 +1,11 @@
 # app/flow_manager.py
 
 import time
+import logging
 import numpy as np
+from scapy.all import TCP, UDP, ICMP
+
+logger = logging.getLogger("NIDS.flow")
 
 
 class FlowManager:
@@ -11,25 +15,55 @@ class FlowManager:
         self.flow_timeout = flow_timeout
 
     def _get_flow_key(self, packet):
+        """Generate a unique flow key supporting TCP, UDP, and ICMP."""
 
-        if "IP" not in packet or "TCP" not in packet:
+        if "IP" not in packet:
             return None
 
         ip = packet["IP"]
-        tcp = packet["TCP"]
 
-        endpoints = sorted([
-            (ip.src, tcp.sport),
-            (ip.dst, tcp.dport)
-        ])
+        # TCP flow
+        if TCP in packet:
+            tcp = packet[TCP]
+            endpoints = sorted([
+                (ip.src, tcp.sport),
+                (ip.dst, tcp.dport)
+            ])
+            return (
+                endpoints[0][0],
+                endpoints[1][0],
+                endpoints[0][1],
+                endpoints[1][1],
+                "TCP"
+            )
 
-        return (
-            endpoints[0][0],
-            endpoints[1][0],
-            endpoints[0][1],
-            endpoints[1][1],
-            "TCP"
-        )
+        # UDP flow
+        if UDP in packet:
+            udp = packet[UDP]
+            endpoints = sorted([
+                (ip.src, udp.sport),
+                (ip.dst, udp.dport)
+            ])
+            return (
+                endpoints[0][0],
+                endpoints[1][0],
+                endpoints[0][1],
+                endpoints[1][1],
+                "UDP"
+            )
+
+        # ICMP flow (group by sorted IPs; no ports)
+        if ICMP in packet:
+            endpoints = sorted([ip.src, ip.dst])
+            return (
+                endpoints[0],
+                endpoints[1],
+                0,
+                0,
+                "ICMP"
+            )
+
+        return None
 
     # ------------------------------
     # Update Flow
@@ -52,11 +86,11 @@ class FlowManager:
                 "packet_lengths": [],
                 "syn_count": 0,
                 "ack_count": 0,
-                "fin_count": 0
+                "fin_count": 0,
+                "protocol": key[4]  # TCP / UDP / ICMP
             }
 
         flow = self.flows[key]
-
         flow["last_seen"] = current_time
 
         packet_length = len(packet)
@@ -69,18 +103,20 @@ class FlowManager:
             flow["bwd_packets"] += 1
             flow["bwd_bytes"] += packet_length
 
-        flags = packet["TCP"].flags
-        if flags & 0x02:
-            flow["syn_count"] += 1
-        if flags & 0x10:
-            flow["ack_count"] += 1
-        if flags & 0x01:
-            flow["fin_count"] += 1
+        # TCP flag counting (only for TCP packets)
+        if TCP in packet:
+            flags = packet[TCP].flags
+            if flags & 0x02:
+                flow["syn_count"] += 1
+            if flags & 0x10:
+                flow["ack_count"] += 1
+            if flags & 0x01:
+                flow["fin_count"] += 1
 
         return None
 
     # ------------------------------
-    # NEW: Expired Flow Check
+    # Expired Flow Check
     def check_expired_flows(self):
 
         current_time = time.time()
@@ -88,8 +124,6 @@ class FlowManager:
 
         for key in list(self.flows.keys()):
             flow = self.flows[key]
-
-            # Inactivity timeout
             if current_time - flow["last_seen"] >= self.flow_timeout:
                 expired.append(self._finalize_flow(key))
 
@@ -113,6 +147,7 @@ class FlowManager:
             "Source IP": key[0],
             "Destination IP": key[1],
             "Destination Port": key[3],
+            "Protocol": flow["protocol"],
             "Flow Duration": duration,
             "Total Fwd Packets": flow["fwd_packets"],
             "Total Backward Packets": flow["bwd_packets"],
@@ -129,7 +164,8 @@ class FlowManager:
             "Active Mean": duration
         }
 
-        print(" Flow Finalized")
-        print("Generated Features:", features)
+        logger.info("Flow finalized: %s:%s → %s:%s [%s]",
+                     key[0], key[2], key[1], key[3], flow["protocol"])
+        logger.debug("Features: %s", features)
 
         return features

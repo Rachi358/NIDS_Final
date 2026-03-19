@@ -1,24 +1,52 @@
-# Python
+# ─── Python ───────────────────────────────────────────────────────────────
 __pycache__/
-*.pyc
+*.py[cod]
+*$py.class
 *.pyo
 *.pyd
+.Python
+*.so
 
-# Virtual Environment
+# ─── Virtual environments ─────────────────────────────────────────────────
 venv/
+.venv/
 env/
+ENV/
+.env.bak
 
-# Logs
-logs/
-*.log
-*.json
+# ─── Environment / secrets ───────────────────────────────────────────────
+.env
+!.env.example
 
-# Dataset
+# ─── Logs & runtime data ──────────────────────────────────────────────────
+logs/*.log
+logs/*.json
+logs/*.db
+logs/*.db-shm
+logs/*.db-wal
+
+# ─── ML dataset & models ─────────────────────────────────────────────────
 dataset/
-
-# Model Files
 models/*.pkl
+# Keep training script
+!models/train_supervised_model.py
 
-# OS Files
-.DS_Store
+# ─── Testing & coverage ───────────────────────────────────────────────────
+.pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
+
+# ─── IDEs & editors ───────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+*.DS_Store
 Thumbs.db
+
+# ─── Scapy temp ───────────────────────────────────────────────────────────
+*.pcap
+*.cap
